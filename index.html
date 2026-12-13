@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Kurdistan Atlas</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #0f131a;
+      --card: #181e29;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --red: #e11d48;
+      --green: #16a34a;
+      --gold: #eab308;
+      --border: #2a3444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 80px; overflow-x: hidden; }
+
+    header {
+      background: linear-gradient(135deg, #161c27, #1e2636);
+      border-bottom: 2px solid var(--gold);
+      padding: 12px 14px;
+      position: sticky; top: 0; z-index: 1000;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; }
+    .sun-icon {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: radial-gradient(circle, #fde047 35%, #eab308 70%, #ca8a04 100%);
+      box-shadow: 0 0 12px rgba(234, 179, 8, 0.6);
+      display: flex; align-items: center; justify-content: center; color: #0f131a; font-weight: bold;
+    }
+    header h1 { font-size: 1.05rem; font-weight: 700; }
+    .saved-badge-btn {
+      background: var(--card); border: 1px solid var(--gold); color: var(--gold);
+      padding: 6px 12px; border-radius: 20px; font-size: 0.82rem; cursor: pointer;
+      display: flex; align-items: center; gap: 6px;
+    }
+
+    .page { display: none; padding: 16px; animation: fadeIn 0.25s ease; }
+    .page.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    .page-title {
+      font-size: 1.15rem; margin-bottom: 14px; color: var(--gold);
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .sync-btn {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 10px; font-size: 0.78rem; cursor: pointer;
+    }
+
+    .search-box {
+      width: 100%; padding: 12px 14px; border-radius: 12px;
+      background: var(--card); border: 1px solid var(--border);
+      color: var(--text); font-size: 0.95rem; margin-bottom: 14px; outline: none;
+    }
+    .search-box:focus { border-color: var(--gold); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+    }
+    .card img {
+      width: 100%; height: 190px; object-fit: cover;
+      border-radius: 10px; margin-bottom: 10px; background: #0b0e14;
+    }
+    .card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 6px; }
+    .card-title { font-size: 1.05rem; font-weight: 700; color: #fff; }
+    .tag {
+      background: rgba(22, 163, 74, 0.2); color: #4ade80;
+      border: 1px solid rgba(22, 163, 74, 0.4);
+      padding: 2px 8px; border-radius: 8px; font-size: 0.75rem; white-space: nowrap;
+    }
+    .card-sub { color: var(--gold); font-size: 0.9rem; margin-bottom: 6px; }
+    .card-desc { color: var(--muted); font-size: 0.9rem; line-height: 1.6; }
+
+    .actions {
+      display: flex; gap: 8px; margin-top: 12px; padding-top: 10px;
+      border-top: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .btn {
+      flex: 1; min-width: 85px; padding: 8px 10px; border-radius: 10px;
+      border: 1px solid var(--border); background: #131822; color: var(--text);
+      font-size: 0.82rem; cursor: pointer; display: flex; align-items: center;
+      justify-content: center; gap: 6px; transition: 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn.saved { background: rgba(234, 179, 8, 0.15); border-color: var(--gold); color: var(--gold); }
+    .btn-share { border-color: rgba(22, 163, 74, 0.4); color: #4ade80; }
+    .btn-dl { border-color: rgba(225, 29, 72, 0.4); color: #fb7185; }
+
+    #page-map { padding: 0; position: relative; height: calc(100vh - 135px); }
+    #map { width: 100%; height: 100%; z-index: 1; background: #090d16; }
+    .map-controls {
+      position: absolute; top: 12px; right: 12px; left: 12px; z-index: 500;
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+    .map-pill {
+      background: rgba(15, 19, 26, 0.92); color: #fff; border: 1px solid var(--gold);
+      padding: 7px 12px; border-radius: 20px; font-size: 0.8rem; cursor: pointer;
+    }
+    .map-pill.active-mode { background: var(--gold); color: #0f131a; font-weight: bold; }
+
+    .map-sheet {
+      position: absolute; bottom: 12px; left: 12px; right: 12px; z-index: 500;
+      background: rgba(24, 30, 41, 0.96); border: 1px solid var(--gold);
+      border-radius: 16px; padding: 14px; display: none;
+    }
+    .map-sheet.show { display: block; animation: fadeIn 0.2s ease; }
+
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 68px;
+      background: #141923; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; align-items: center; z-index: 1000;
+    }
+    .nav-item {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      font-size: 0.72rem; cursor: pointer; padding: 6px; flex: 1;
+    }
+    .nav-item i { font-size: 1.15rem; }
+    .nav-item.active { color: var(--gold); font-weight: 700; }
+
+    .toast {
+      position: fixed; top: 75px; left: 50%; transform: translateX(-50%);
+      background: var(--green); color: #fff; padding: 8px 18px; border-radius: 20px;
+      font-size: 0.85rem; z-index: 2000; display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="sun-icon">☀</div>
+      <h1>Kurdistan Atlas</h1>
+    </div>
+    <button class="saved-badge-btn" onclick="switchPage('saved')">
+      <i class="fa-solid fa-bookmark"></i>
+      <span>محفوظاتي (<span id="saved-count">0</span>)</span>
+    </button>
+  </header>
+
+  <div id="toast" class="toast">تم التحديث</div>
+
+  <section id="page-dict" class="page active">
+    <div class="page-title">
+      <span><i class="fa-solid fa-book-open"></i> القاموس الكوردي</span>
+      <button class="sync-btn" onclick="loadJSON(true)"><i class="fa-solid fa-rotate"></i> تحديث</button>
+    </div>
+    <input type="text" class="search-box" id="dict-search" placeholder="ابحث عن كلمة..." oninput="renderDict()" />
+    <div id="dict-list"></div>
+  </section>
+
+  <section id="page-history" class="page">
+    <div class="page-title">
+      <span><i class="fa-solid fa-landmark"></i> تاريخ الكورد</span>
+      <button class="sync-btn" onclick="loadJSON(true)"><i class="fa-solid fa-rotate"></i> تحديث</button>
+    </div>
+    <div id="history-list"></div>
+  </section>
+
+  <section id="page-cities" class="page">
+    <div class="page-title">
+      <span><i class="fa-solid fa-city"></i> المدن الكوردية</span>
+      <button class="sync-btn" onclick="loadJSON(true)"><i class="fa-solid fa-rotate"></i> تحديث</button>
+    </div>
+    <div id="cities-list"></div>
+  </section>
+
+  <section id="page-clans" class="page">
+    <div class="page-title">
+      <span><i class="fa-solid fa-flag"></i> العشائر والرموز</span>
+      <button class="sync-btn" onclick="loadJSON(true)"><i class="fa-solid fa-rotate"></i> تحديث</button>
+    </div>
+    <div id="clans-list"></div>
+  </section>
+
+  <section id="page-map" class="page">
+    <div class="map-controls">
+      <button class="map-pill" onclick="focusEarth()"><i class="fa-solid fa-earth-americas"></i> كوكب الأرض</button>
+      <button class="map-pill active-mode" onclick="focusKurdistan()"><i class="fa-solid fa-map-location-dot"></i> خريطة كوردستان</button>
+      <button class="map-pill" onclick="toggleMapLayer()"><i class="fa-solid fa-layer-group"></i> قمر صناعي</button>
+    </div>
+    <div id="map"></div>
+    <div id="map-sheet" class="map-sheet">
+      <div class="card-header">
+        <span class="card-title" id="ms-title"></span>
+        <button onclick="closeMapSheet()" style="background:none;border:none;color:#94a3b8;font-size:1.1rem;"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="card-sub" id="ms-region"></div>
+      <p class="card-desc" id="ms-desc"></p>
+      <div class="actions" id="ms-actions"></div>
+    </div>
+  </section>
+
+  <section id="page-saved" class="page">
+    <h2 class="page-title"><i class="fa-solid fa-bookmark"></i> محفوظاتي</h2>
+    <div id="saved-list"></div>
+  </section>
+
+  <nav>
+    <button class="nav-item active" data-target="dict" onclick="switchPage('dict', this)">
+      <i class="fa-solid fa-language"></i><span>القاموس</span>
+    </button>
+    <button class="nav-item" data-target="history" onclick="switchPage('history', this)">
+      <i class="fa-solid fa-scroll"></i><span>التاريخ</span>
+    </button>
+    <button class="nav-item" data-target="cities" onclick="switchPage('cities', this)">
+      <i class="fa-solid fa-images"></i><span>المدن</span>
+    </button>
+    <button class="nav-item" data-target="clans" onclick="switchPage('clans', this)">
+      <i class="fa-solid fa-shield-halved"></i><span>العشائر والرموز</span>
+    </button>
+    <button class="nav-item" data-target="map" onclick="switchPage('map', this)">
+      <i class="fa-solid fa-earth-asia"></i><span>الخريطة</span>
+    </button>
+  </nav>
+
+  <script>
+    let appData = { dict: [], history: [], cities: [], clans: [], locations: [] };
+    let savedItems = JSON.parse(localStorage.getItem('kurd_saved') || '[]');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 2200);
+    }
+
+    async function loadJSON(showMsg = false) {
+      try {
+        const res = await fetch('./data.json?t=' + Date.now());
+        if (!res.ok) throw new Error('fetch failed');
+        appData = await res.json();
+        renderAll();
+        if (mapInitialized) refreshMapMarkers();
+        if (showMsg) showToast('تم تحديث المحتوى للجميع ✓');
+      } catch (e) {
+        if (showMsg) showToast('تعذر قراءة ملف data.json');
+      }
+    }
+
+    function updateSavedCount() {
+      document.getElementById('saved-count').textContent = savedItems.length;
+    }
+
+    function isSaved(id) {
+      return savedItems.some(item => item.id === id);
+    }
+
+    function toggleSave(item) {
+      const idx = savedItems.findIndex(i => i.id === item.id);
+      if (idx > -1) {
+        savedItems.splice(idx, 1);
+        showToast('تمت الإزالة من المحفوظات');
+      } else {
+        savedItems.push(item);
+        showToast('تم الحفظ في محفوظاتي ★');
+      }
+      localStorage.setItem('kurd_saved', JSON.stringify(savedItems));
+      updateSavedCount();
+      renderAll();
+    }
+
+    function shareItem(title, desc, img) {
+      const text = `${title}\n${desc}${img ? '\nالصورة: ' + img : ''}\n— Kurdistan Atlas`;
+      if (navigator.share) {
+        navigator.share({ title, text }).catch(() => {});
+      } else {
+        navigator.clipboard.writeText(text);
+        showToast('تم نسخ النص للمشاركة');
+      }
+    }
+
+    function downloadImage(url, name) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.target = '_blank';
+      a.download = name + '.jpg';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast('جاري فتح الصورة...');
+    }
+
+    function createCardHTML(item) {
+      const saved = isSaved(item.id);
+      const itemJson = JSON.stringify(item).replace(/'/g, "&apos;");
+      return `
+        <div class="card">
+          ${item.img ? `<img src="${item.img}" alt="${item.title}" loading="lazy" />` : ''}
+          <div class="card-header">
+            <div class="card-title">${item.title}</div>
+            <span class="tag">${item.type || ''}</span>
+          </div>
+          ${item.sub ? `<div class="card-sub">${item.sub}</div>` : ''}
+          <div class="card-desc">${item.desc || ''}</div>
+          <div class="actions">
+            <button class="btn ${saved ? 'saved' : ''}" onclick='toggleSave(${itemJson})'>
+              <i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i> ${saved ? 'محفوظ' : 'حفظ'}
+            </button>
+            <button class="btn btn-share" onclick='shareItem(${JSON.stringify(item.title)}, ${JSON.stringify(item.desc || "")}, ${JSON.stringify(item.img || "")})'>
+              <i class="fa-solid fa-share-nodes"></i> إرسال
+            </button>
+            ${item.img ? `<button class="btn btn-dl" onclick='downloadImage(${JSON.stringify(item.img)}, ${JSON.stringify(item.title)})'><i class="fa-solid fa-download"></i> حفظ الصورة</button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDict() {
+      const q = document.getElementById('dict-search').value.trim().toLowerCase();
+      const filtered = (appData.dict || []).filter(d =>
+        (d.title || '').toLowerCase().includes(q) ||
+        (d.sub || '').toLowerCase().includes(q) ||
+        (d.desc || '').toLowerCase().includes(q)
+      );
+      document.getElementById('dict-list').innerHTML = filtered.map(createCardHTML).join('') || '<p style="color:#94a3b8">لا توجد نتائج.</p>';
+    }
+
+    function renderAll() {
+      renderDict();
+      document.getElementById('history-list').innerHTML = (appData.history || []).map(createCardHTML).join('');
+      document.getElementById('cities-list').innerHTML = (appData.cities || []).map(createCardHTML).join('');
+      document.getElementById('clans-list').innerHTML = (appData.clans || []).map(createCardHTML).join('');
+      document.getElementById('saved-list').innerHTML = savedItems.length
+        ? savedItems.map(createCardHTML).join('')
+        : '<p style="color:#94a3b8;text-align:center;margin-top:30px;">لا توجد عناصر محفوظة بعد.</p>';
+    }
+
+    let mapInitialized = false;
+    let map, streetLayer, satLayer, isSat = false, markersGroup;
+
+    function switchPage(pageId, navBtn) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.getElementById('page-' + pageId).classList.add('active');
+      document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+      if (navBtn) navBtn.classList.add('active');
+      if (pageId === 'map') {
+        if (!mapInitialized) initMap();
+        setTimeout(() => map.invalidateSize(), 150);
+      }
+    }
+
+    function initMap() {
+      mapInitialized = true;
+      map = L.map('map', { zoomControl: false }).setView([36.8, 42.5], 6);
+      streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+      satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri' });
+
+      const kurdistanPolygon = [
+        [39.5, 38.5], [39.8, 43.5], [37.5, 45.5], [34.5, 46.8],
+        [33.8, 45.2], [35.3, 43.5], [36.4, 41.5], [36.8, 36.6], [38.0, 37.5]
+      ];
+      L.polygon(kurdistanPolygon, { color: '#eab308', weight: 2, fillColor: '#16a34a', fillOpacity: 0.14 }).addTo(map);
+
+      markersGroup = L.layerGroup().addTo(map);
+      refreshMapMarkers();
+    }
+
+    function refreshMapMarkers() {
+      if (!markersGroup) return;
+      markersGroup.clearLayers();
+      (appData.locations || []).forEach(loc => {
+        if (typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+          const marker = L.marker([loc.lat, loc.lng]).addTo(markersGroup);
+          marker.on('click', () => openMapSheet(loc));
+        }
+      });
+    }
+
+    function focusEarth() { if (map) map.flyTo([25, 35], 2, { duration: 1.2 }); }
+    function focusKurdistan() { if (map) map.flyTo([36.8, 42.5], 6, { duration: 1.2 }); }
+    function toggleMapLayer() {
+      if (!map) return;
+      if (isSat) { map.removeLayer(satLayer); streetLayer.addTo(map); }
+      else { map.removeLayer(streetLayer); satLayer.addTo(map); }
+      isSat = !isSat;
+    }
+
+    function openMapSheet(loc) {
+      document.getElementById('ms-title').textContent = loc.title;
+      document.getElementById('ms-region').textContent = loc.sub || '';
+      document.getElementById('ms-desc').textContent = loc.desc || '';
+      const itemObj = { id: loc.id, type: 'موقع جغرافي', title: loc.title, sub: loc.sub, desc: loc.desc };
+      const saved = isSaved(loc.id);
+      document.getElementById('ms-actions').innerHTML = `
+        <button class="btn ${saved ? 'saved' : ''}" onclick='toggleSave(${JSON.stringify(itemObj)}); openMapSheet(${JSON.stringify(loc)})'>
+          <i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i> ${saved ? 'محفوظ' : 'حفظ الموقع'}
+        </button>
+        <button class="btn btn-share" onclick='shareItem(${JSON.stringify(loc.title)}, ${JSON.stringify(loc.desc || "")}, "")'>
+          <i class="fa-solid fa-share-nodes"></i> إرسال الموقع
+        </button>
+      `;
+      document.getElementById('map-sheet').classList.add('show');
+    }
+    function closeMapSheet() { document.getElementById('map-sheet').classList.remove('show'); }
+
+    updateSavedCount();
+    loadJSON(false);
+  </script>
+</body>
+</html>
